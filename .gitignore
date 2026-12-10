@@ -1,0 +1,10 @@
+# build artifacts - never commit these (multi-GB)
+*.iso
+*.zip
+work/
+build/
+iso/boot/*.bin
+# caches
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

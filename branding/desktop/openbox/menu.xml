@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LARP desktop menu (right-click the desktop) -->
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="proj-menu" label="Project">
+    <item label="New project..."><action name="Execute"><command>larp-term 'read -rp "Project name: " n &amp;&amp; larp new "$n"'</command></action></item>
+    <item label="Switch project..."><action name="Execute"><command>larp-term 'larp list; read -rp "Use project: " n &amp;&amp; larp use "$n"'</command></action></item>
+    <item label="List projects"><action name="Execute"><command>larp-term 'larp list'</command></action></item>
+  </menu>
+  <menu id="work-menu" label="Work">
+    <item label="JupyterLab"><action name="Execute"><command>larp-term 'larp lab'</command></action></item>
+    <item label="VS Code"><action name="Execute"><command>larp-term 'larp code'</command></action></item>
+    <item label="Train (demo)"><action name="Execute"><command>larp-term 'larp train'</command></action></item>
+    <item label="Serve model API"><action name="Execute"><command>larp-term 'larp serve'</command></action></item>
+    <item label="Dataset quick-look..."><action name="Execute"><command>larp-term 'read -rp "Path to data file: " f &amp;&amp; larp data "$f"'</command></action></item>
+  </menu>
+  <menu id="ai-menu" label="AI copilot">
+    <item label="Setup (one-time)"><action name="Execute"><command>larp-term 'larp ai setup'</command></action></item>
+    <item label="Ask the copilot..."><action name="Execute"><command>larp-term 'read -rp "Ask LARP AI: " q &amp;&amp; larp ai "$q"'</command></action></item>
+    <item label="Local models"><action name="Execute"><command>larp-term 'larp models'</command></action></item>
+  </menu>
+  <menu id="root-menu" label="LARP">
+    <menu id="proj-menu" />
+    <menu id="work-menu" />
+    <menu id="ai-menu" />
+    <item label="Live dashboard"><action name="Execute"><command>larp-term 'larp dashboard'</command></action></item>
+    <separator />
+    <item label="Terminal"><action name="Execute"><command>alacritty</command></action></item>
+    <item label="Chrome"><action name="Execute"><command>larp-browser</command></action></item>
+    <item label="GPU / system"><action name="Execute"><command>larp-term 'larp gpu; echo; larp'</command></action></item>
+    <item label="Help"><action name="Execute"><command>larp-term 'larp help'</command></action></item>
+    <separator />
+    <item label="Save work across reboots"><action name="Execute"><command>larp-term 'larp persist'</command></action></item>
+    <item label="Reload desktop"><action name="Reconfigure" /></item>
+    <item label="Reboot"><action name="Execute"><command>systemctl reboot</command></action></item>
+    <item label="Shut down"><action name="Execute"><command>systemctl poweroff</command></action></item>
+  </menu>
+</openbox_menu>

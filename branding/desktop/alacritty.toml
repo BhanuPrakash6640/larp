@@ -1,0 +1,36 @@
+# LARP terminal - charcoal + green
+[window]
+padding = { x = 14, y = 12 }
+opacity = 0.94
+dynamic_title = true
+[font]
+normal = { family = "JetBrainsMono Nerd Font", style = "Regular" }
+bold   = { family = "JetBrainsMono Nerd Font", style = "Bold" }
+size = 11.0
+[colors.primary]
+background = "#0f1117"
+foreground = "#e4e7ec"
+dim_foreground = "#8a92a6"
+[colors.cursor]
+cursor = "#7c6cff"
+text = "#0f1117"
+[colors.normal]
+black = "#171a23"
+red = "#ff6b6b"
+green = "#7c6cff"
+yellow = "#e8c547"
+blue = "#5fafff"
+magenta = "#c78fff"
+cyan = "#5fffd7"
+white = "#e4e7ec"
+[colors.bright]
+black = "#3a4150"
+red = "#ff8787"
+green = "#5bffa0"
+yellow = "#f0d35e"
+blue = "#87c7ff"
+magenta = "#d7a7ff"
+cyan = "#87ffe0"
+white = "#ffffff"
+[cursor]
+style = { shape = "Beam", blinking = "On" }

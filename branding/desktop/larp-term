@@ -1,0 +1,3 @@
+#!/bin/sh
+# larp-term "<command>" - open a LARP terminal, run the command, keep the shell open
+exec alacritty -e bash -c "$1; echo; exec bash"

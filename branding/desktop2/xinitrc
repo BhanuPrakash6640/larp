@@ -1,0 +1,26 @@
+#!/bin/sh
+# LARP desktop session
+export XDG_CURRENT_DESKTOP=openbox
+export GTK_THEME=Materia-dark
+vmware-user-suid-wrapper >/dev/null 2>&1 &     # VMware: copy-paste + auto-resize
+xsetroot -cursor_name left_ptr
+xrdb -merge ~/.Xresources 2>/dev/null
+feh --no-fehbg --bg-fill /usr/share/larp/wallpaper.png
+
+# #7 keep the discrete GPU's VRAM free: render the desktop on the iGPU when present
+[ -e /sys/class/drm/card1 ] && export DRI_PRIME=0
+
+# compositor: try GPU (glx, with blur); fall back to software (xrender, no blur)
+start_picom() {
+    picom --config ~/.config/picom/picom.conf --backend glx >/tmp/picom.log 2>&1 &
+    sleep 2
+    pgrep -x picom >/dev/null && return
+    picom --config ~/.config/picom/picom.conf --backend xrender --blur-method none >/tmp/picom.log 2>&1 &
+}
+start_picom
+
+dunst >/tmp/dunst.log 2>&1 &
+# LARP AI: start the local model server if it's installed
+command -v ollama >/dev/null 2>&1 && ! pgrep -x ollama >/dev/null && ollama serve >/tmp/ollama.log 2>&1 &
+~/.config/polybar/launch.sh
+exec openbox

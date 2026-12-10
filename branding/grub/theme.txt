@@ -1,0 +1,42 @@
+# LARP boot menu theme (GRUB gfxmenu)
+desktop-image: "background.png"
+desktop-color: "#000000"
+title-text: ""
+message-font: "DejaVu Sans Mono Regular 14"
+terminal-font: "DejaVu Sans Mono Regular 14"
+
++ boot_menu {
+    left = 28%
+    top = 50%
+    width = 44%
+    height = 22%
+    item_font = "DejaVu Sans Mono Regular 16"
+    selected_item_font = "DejaVu Sans Mono Bold 16"
+    item_color = "#7a857f"
+    selected_item_color = "#39ff78"
+    item_height = 30
+    item_spacing = 10
+    item_padding = 8
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    top = 80%
+    left = 0
+    width = 100%
+    align = "center"
+    font = "DejaVu Sans Mono Regular 14"
+    color = "#3c7a55"
+    text = "Starting LARP in %d seconds"
+}
+
++ label {
+    top = 92%
+    left = 0
+    width = 100%
+    align = "center"
+    font = "DejaVu Sans Mono Regular 14"
+    color = "#4a4f4c"
+    text = "Enter: boot    Up/Down: choose    e: edit"
+}

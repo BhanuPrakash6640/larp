@@ -1,0 +1,456 @@
+#!/bin/bash
+# larp - LARP's own command. AI/ML engineering with less effort.
+# Add your own subcommands at the bottom (see the "case" list).
+G='\033[1;32m'; C='\033[1;36m'; Y='\033[1;33m'; R='\033[1;31m'; D='\033[0;90m'; N='\033[0m'
+. /etc/os-release 2>/dev/null
+
+ML_DIR="$HOME/ml"                     # all projects live here
+STATE="$HOME/.larp/state"            # current project
+LIB=/usr/local/lib/larp
+mkdir -p "$ML_DIR" "$(dirname "$STATE")"; touch "$STATE"
+
+get()  { grep -m1 "^$1=" "$STATE" 2>/dev/null | cut -d= -f2-; }
+set_() { grep -v "^$1=" "$STATE" > "$STATE.tmp" 2>/dev/null; echo "$1=$2" >> "$STATE.tmp"; mv "$STATE.tmp" "$STATE"; }
+PROJ=$(get PROJECT); PDIR=$(get PROJECT_DIR)
+say()  { echo -e "${G}[larp]${N} $*"; }
+warn() { echo -e "${Y}[larp]${N} $*"; }
+die()  { echo -e "${R}[larp]${N} $*"; exit 1; }
+need_proj() { [ -n "$PROJ" ] && [ -d "$PDIR" ] || die "no project yet. Start one:  ${C}larp new <name>${N}"; }
+PY() { if [ -x "$PDIR/venv/bin/python" ]; then "$PDIR/venv/bin/python" "$@"; else python3 "$@"; fi; }
+
+logo() {
+cat <<'L'
+  _        _     ____   ____
+ | |      / \   |  _ \ |  _ \
+ | |     / _ \  | |_) || |_) |
+ | |___ / ___ \ |  _ < |  __/
+ |_____/_/   \_\|_| \_\|_|
+L
+}
+
+# ---------- system / ML environment ----------
+info() {
+    printf "$G"; logo; printf "$N\n"
+    printf "  ${C}%-11s${N} %s\n" "OS"      "$PRETTY_NAME"
+    printf "  ${C}%-11s${N} %s\n" "Kernel"  "$(uname -r)"
+    printf "  ${C}%-11s${N} %s\n" "Python"  "$(python3 -V 2>&1 | cut -d' ' -f2)"
+    printf "  ${C}%-11s${N} %s\n" "CPU"     "$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //') ($(nproc) cores)"
+    printf "  ${C}%-11s${N} %s\n" "Memory"  "$(free -h | awk '/Mem:/ {print $3 " used / " $2}')"
+    printf "  ${C}%-11s${N} %s\n" "GPU"     "$(gpu_line)"
+    printf "  ${C}%-11s${N} %s\n" "Project" "${PROJ:-none}"
+    echo
+    frameworks
+}
+
+frameworks() {
+    echo -e "  ${C}ML stack${N}"
+    python3 - <<'PY'
+mods=[("torch","PyTorch"),("tensorflow","TensorFlow"),("jax","JAX"),
+      ("transformers","Transformers"),("sklearn","scikit-learn"),("pandas","pandas"),
+      ("numpy","numpy"),("mlflow","MLflow"),("langchain","LangChain"),("fastapi","FastAPI")]
+import importlib.metadata as md
+G="\033[1;32m"; D="\033[0;90m"; N="\033[0m"
+for mod,name in mods:
+    try:
+        v=md.version(mod); print(f"    {G}{name:<14}{N} {v}")
+    except Exception:
+        print(f"    {D}{name:<14} -{N}")
+try:
+    import torch
+    cu="CUDA GPU" if torch.cuda.is_available() else "CPU"
+    print(f"    {G}{'torch device':<14}{N} {cu}")
+except Exception: pass
+PY
+    command -v ollama >/dev/null && echo -e "    ${G}Ollama${N}         $(ollama --version 2>/dev/null | head -1)" || echo -e "    ${D}Ollama         -  (larp ai setup)${N}"
+    echo
+}
+
+gpu_line() {
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | head -1
+    else echo "none (CPU only)"; fi
+}
+
+gpu() {
+    if [ "$1" = "setup" ]; then
+        # install NVIDIA driver + CUDA (bare-metal only; a VM has no real GPU)
+        if lspci 2>/dev/null | grep -qi nvidia; then
+            say "NVIDIA GPU found - installing drivers + CUDA (bare metal)"
+            sudo ubuntu-drivers autoinstall && sudo apt-get install -y nvidia-cuda-toolkit
+            say "reboot, then:  larp gpu   should show your GPU"
+        else
+            warn "no NVIDIA GPU on this machine (a VMware VM can't pass one through)."
+            echo -e "  To use a GPU: boot LARP from USB on a PC/laptop with an NVIDIA GPU, then: larp gpu setup"
+        fi
+        return
+    fi
+    if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; then nvidia-smi; else
+        echo -e "${C}No NVIDIA GPU detected - running on CPU.${N}"
+        echo -e "  CPU:    $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //')"
+        echo -e "  Cores:  $(nproc)"
+        echo -e "  Memory: $(free -h | awk '/Mem:/ {print $3 " / " $2}')"
+        echo -e "  ${D}On a real machine with an NVIDIA GPU, pass it through / install drivers for CUDA.${N}"
+    fi
+}
+
+# ---------- projects ----------
+new() {
+    [ -n "$1" ] || die "usage: larp new <name>    e.g. larp new image-classifier"
+    name=$(echo "$1" | tr ' /' '--'); d="$ML_DIR/$name"
+    [ -e "$d" ] && die "project '$name' already exists.  switch:  larp use $name"
+    say "creating project ${C}$name${N}"
+    mkdir -p "$d"/{data,notebooks,src,models,runs}
+    echo -e "  ${D}· virtual environment (sees the global ML stack)${N}"
+    python3 -m venv --system-site-packages "$d/venv" >/dev/null 2>&1 || warn "venv creation failed"
+    cat > "$d/requirements.txt" <<EOF
+# add project-specific packages here, then:  larp env add <package>
+EOF
+    cat > "$d/README.md" <<EOF
+# $name
+
+Created with LARP on $(date '+%Y-%m-%d').
+
+- \`larp lab\`        open JupyterLab
+- \`larp train train.py\`  run training with live metrics
+- \`larp dashboard\`  live project dashboard
+- \`larp ai "..."\`   ask the local AI copilot
+EOF
+    # starter training script that already logs live metrics
+    cat > "$d/train.py" <<'EOF'
+"""Starter training script. Run it with:  larp train train.py
+It logs metrics live to the LARP dashboard via `larplog`."""
+import time, math, random
+from larplog import log
+
+epochs = 30
+for epoch in range(1, epochs + 1):
+    # --- replace this toy loop with your real training step ---
+    loss = 2.0 * math.exp(-epoch / 8) + random.uniform(0, 0.05)
+    acc  = min(0.99, 1 - loss / 2 + random.uniform(-0.02, 0.02))
+    time.sleep(0.3)
+    # ----------------------------------------------------------
+    log(epoch=epoch, loss=round(loss, 4), accuracy=round(acc, 4))
+    print(f"epoch {epoch:2d}/{epochs}  loss={loss:.4f}  acc={acc:.4f}")
+
+print("done - see the curves in:  larp dashboard")
+EOF
+    cat > "$d/notebooks/scratch.ipynb" <<'EOF'
+{"cells":[{"cell_type":"code","execution_count":null,"metadata":{},"outputs":[],
+"source":["import numpy as np, pandas as pd\n","import matplotlib.pyplot as plt\n","print('LARP notebook ready')"]}],
+"metadata":{"kernelspec":{"display_name":"Python 3","language":"python","name":"python3"}},
+"nbformat":4,"nbformat_minor":5}
+EOF
+    (cd "$d" && git init -q 2>/dev/null && printf 'venv/\ndata/\nmodels/\nruns/\n__pycache__/\n.ipynb_checkpoints/\n' > .gitignore && git add -A 2>/dev/null && git commit -qm "LARP project init" 2>/dev/null) || true
+    set_ PROJECT "$name"; set_ PROJECT_DIR "$d"
+    say "project ${C}$name${N} ready at $d"
+    echo -e "  next:  ${C}larp lab${N} (notebooks)   or   ${C}larp train train.py${N} (demo)"
+}
+
+use() {
+    [ -d "$ML_DIR/$1" ] || die "no project '$1'. See: larp list"
+    set_ PROJECT "$1"; set_ PROJECT_DIR "$ML_DIR/$1"; say "now on ${C}$1${N}"
+}
+
+list() {
+    [ -n "$(ls -A "$ML_DIR" 2>/dev/null)" ] || { echo "  no projects yet. Start one: larp new <name>"; return; }
+    for d in "$ML_DIR"/*/; do
+        n=$(basename "$d"); mark=" "; [ "$n" = "$PROJ" ] && mark="${G}*${N}"
+        runs=$(ls "$d/runs" 2>/dev/null | wc -l)
+        echo -e "  $mark ${C}$n${N}  ${D}($runs run(s))${N}"
+    done
+}
+
+# ---------- environment ----------
+env_() {
+    need_proj
+    case "$1" in
+        add) shift; [ -n "$1" ] || die "usage: larp env add <package> [...]"
+             say "installing into $PROJ: $*"
+             "$PDIR/venv/bin/pip" install "$@" && echo "$@" | tr ' ' '\n' >> "$PDIR/requirements.txt" ;;
+        *)   echo -e "  ${C}project:${N} $PROJ"
+             echo -e "  ${C}python :${N} $PDIR/venv/bin/python"
+             echo -e "  activate manually:  ${C}source $PDIR/venv/bin/activate${N}"
+             echo -e "  installed (top):"; "$PDIR/venv/bin/pip" list 2>/dev/null | tail -n +3 | head -20 | sed 's/^/    /' ;;
+    esac
+}
+
+# ---------- JupyterLab ----------
+lab() {
+    need_proj
+    say "JupyterLab for ${C}$PROJ${N} → ${C}http://127.0.0.1:8888${N}  (Ctrl+C to stop)"
+    (sleep 3; larp-browser "http://127.0.0.1:8888/lab" >/dev/null 2>&1 &)
+    cd "$PDIR" && PY -m jupyterlab --no-browser --ip 127.0.0.1 --port 8888 \
+        --ServerApp.token='' --ServerApp.password='' 2>/dev/null
+}
+
+# ---------- VS Code (code-server) ----------
+code_() {
+    need_proj
+    command -v code-server >/dev/null || die "code-server not installed in this build"
+    say "VS Code for ${C}$PROJ${N} → ${C}http://127.0.0.1:8080${N}  (Ctrl+C to stop)"
+    (sleep 3; larp-browser "http://127.0.0.1:8080" >/dev/null 2>&1 &)
+    code-server --auth none --bind-addr 127.0.0.1:8080 "$PDIR"
+}
+
+# ---------- training (live metrics, OOM-safe, GPU-aware) ----------
+has_gpu() { command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; }
+
+train() {
+    need_proj
+    keep_llm=0; [ "$1" = "--keep-llm" ] && { keep_llm=1; shift; }
+    script="${1:-train.py}"
+    [ -f "$PDIR/$script" ] || [ -f "$script" ] || die "script not found: $script"
+    [ -f "$PDIR/$script" ] && script="$PDIR/$script"
+    run="$PDIR/runs/$(date +%Y%m%d-%H%M%S).jsonl"; mkdir -p "$PDIR/runs"
+
+    # #3 VRAM arbiter: free the copilot's VRAM for training (GPU only)
+    freed=""
+    if [ "$keep_llm" = 0 ] && has_gpu && pgrep -x ollama >/dev/null; then
+        loaded=$(ollama ps 2>/dev/null | awk 'NR>1{print $1}')
+        if [ -n "$loaded" ]; then
+            warn "freeing GPU: unloading local LLM(s) during training ($loaded)"
+            for m in $loaded; do curl -s http://127.0.0.1:11434/api/generate -d "{\"model\":\"$m\",\"keep_alive\":0}" >/dev/null 2>&1; done
+            freed="$loaded"
+        fi
+    fi
+
+    # #1 OOM shield: cap memory so a runaway script is killed, not the desktop
+    memmax=$(awk '/MemTotal/{printf "%d", $2*0.85/1024}' /proc/meminfo)M
+    say "training ${C}$(basename "$script")${N}  →  metrics: $(basename "$run")"
+    echo -e "  ${D}memory-capped at $memmax (your desktop stays alive if it OOMs) · live curves: larp dashboard${N}\n"
+    if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+        systemd-run --user --scope -q -p MemoryMax="$memmax" -p MemorySwapMax=0 \
+            env LARP_RUN="$run" PYTHONPATH="$LIB:$PYTHONPATH" "$(_py_bin)" "$script"; rc=$?
+    else
+        LARP_RUN="$run" PYTHONPATH="$LIB:$PYTHONPATH" PY "$script"; rc=$?
+    fi
+
+    # #8 job alert: desktop notification on finish/crash
+    if [ "$rc" = 0 ]; then
+        say "run saved: $run"; notify "LARP: training finished" "$(basename "$PROJ") · $(basename "$script") ✓"
+    elif [ "$rc" = 137 ]; then
+        warn "training was killed (out of memory). Your desktop survived. Try a smaller batch size."
+        notify "LARP: training OOM-killed" "$(basename "$script") ran out of memory"
+    else
+        warn "training exited with code $rc"; notify "LARP: training crashed" "$(basename "$script") exit $rc"
+    fi
+    [ -n "$freed" ] && echo -e "  ${D}(local LLM will reload on next larp ai call)${N}"
+}
+
+notify() { command -v notify-send >/dev/null 2>&1 && notify-send -a LARP "$1" "$2" 2>/dev/null; }
+_py_bin() { [ -x "$PDIR/venv/bin/python" ] && echo "$PDIR/venv/bin/python" || echo python3; }
+
+# ---------- serve a model (FastAPI) ----------
+serve() {
+    need_proj
+    app="${1:-app.py}"
+    if [ ! -f "$PDIR/$app" ]; then
+        warn "no $app yet - writing a starter FastAPI app"
+        cat > "$PDIR/app.py" <<'EOF'
+from fastapi import FastAPI
+app = FastAPI(title="LARP model API")
+
+@app.get("/")
+def root():
+    return {"status": "ok", "msg": "LARP model API. POST /predict with your input."}
+
+@app.post("/predict")
+def predict(data: dict):
+    # TODO: load your model and return a real prediction
+    return {"input": data, "prediction": "replace me"}
+EOF
+        app="app.py"
+    fi
+    mod="${app%.py}"
+    say "serving ${C}$mod${N} → ${C}http://127.0.0.1:8000${N}  (docs at /docs, Ctrl+C to stop)"
+    (sleep 3; larp-browser "http://127.0.0.1:8000/docs" >/dev/null 2>&1 &)
+    cd "$PDIR" && PY -m uvicorn "$mod:app" --host 127.0.0.1 --port 8000 --reload
+}
+
+# ---------- local LLMs (Ollama) ----------
+models() {
+    command -v ollama >/dev/null || die "Ollama not installed. Run:  larp ai setup"
+    pgrep -x ollama >/dev/null || { (ollama serve >/tmp/ollama.log 2>&1 &); sleep 1; }
+    case "$1" in
+        pull) shift; ollama pull "$@" ;;
+        run)  shift; ollama run "$@" ;;
+        rm)   shift; ollama rm "$@" ;;
+        disk) # #5 show where model weights live and how much they use
+              echo -e "${C}Model weight storage (shared cache)${N}"
+              for p in "$HOME/.cache/larp-models" "$HOME/.cache/huggingface" "$HOME/.ollama/models" /usr/share/ollama/.ollama/models "$HOME/.cache/lm-studio"; do
+                  [ -d "$p" ] && printf "  %-42s %s\n" "$p" "$(du -sh "$p" 2>/dev/null | cut -f1)"; done
+              echo -e "  ${D}reclaim space from duplicate weights:  larp models dedupe${N}" ;;
+        dedupe) # #5 hardlink identical files to reclaim NVMe space
+              root="$HOME/.cache/larp-models"; [ -d "$root" ] || root="$HOME/.cache"
+              say "de-duplicating identical model files under $root ..."
+              PY "$LIB/larp-dedupe.py" "$root" 2>/dev/null || python3 "$LIB/larp-dedupe.py" "$root" ;;
+        ""|list) echo -e "${C}Local models${N}"; ollama list 2>/dev/null | sed 's/^/  /'
+                 echo -e "\n  pull one:  ${C}larp models pull llama3.2:3b${N}   ·  disk use:  ${C}larp models disk${N}" ;;
+        *)    ollama "$@" ;;
+    esac
+}
+
+# ---------- #4 sandbox: run agents / untrusted repos safely ----------
+sandbox() {
+    [ -n "$1" ] || { echo "usage: larp sandbox <command...>"; echo "  runs with NO access to ~/.ssh ~/.aws ~/.gnupg ~/.config - only the current project + /tmp"; return; }
+    work="${PDIR:-$PWD}"
+    if command -v bwrap >/dev/null 2>&1; then
+        say "sandboxed: ${C}$*${N}  ${D}(home hidden; only $work is writable)${N}"
+        bwrap --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /sbin /sbin \
+              --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc \
+              --proc /proc --dev /dev --tmpfs /tmp --tmpfs "$HOME" \
+              --bind "$work" "$work" --chdir "$work" \
+              --unshare-user --die-with-parent \
+              --setenv HOME "$HOME" --setenv PATH "$PATH" \
+              "$@"
+    elif command -v firejail >/dev/null 2>&1; then
+        say "sandboxed (firejail): ${C}$*${N}"
+        firejail --private="$work" --noprofile --quiet "$@"
+    else
+        die "no sandbox tool installed (bubblewrap/firejail)"
+    fi
+}
+
+# ---------- #9 ship: make the project run on a cluster / anywhere ----------
+ship() {
+    need_proj
+    say "generating container + cluster files for ${C}$PROJ${N}"
+    "$PDIR/venv/bin/pip" freeze 2>/dev/null | grep -v "^-e " > "$PDIR/requirements.lock" || true
+    python3 "$LIB/larp-ship.py" "$PDIR" "$PROJ"
+    echo -e "  ${C}Dockerfile${N}        reproducible image"
+    echo -e "  ${C}requirements.lock${N} exact versions"
+    echo -e "  ${C}run.slurm${N}         sbatch script for a Slurm GPU cluster"
+    echo -e "  ${C}run.sh${N}            plain run command"
+    echo -e "\n  build + run:  ${C}docker build -t $PROJ . && docker run --gpus all $PROJ${N}"
+}
+
+# ---------- #2 per-project CUDA (no global conflicts) ----------
+cuda() {
+    need_proj
+    [ -n "$1" ] || { echo "usage: larp cuda <version>   e.g. larp cuda 12.1"; echo "  installs that CUDA toolkit into THIS project only (needs a GPU to use)"; return; }
+    command -v micromamba >/dev/null || die "micromamba not installed in this build"
+    has_gpu || warn "no GPU detected - installing anyway; it activates on GPU hardware"
+    say "installing CUDA $1 into project $PROJ (isolated) ..."
+    micromamba create -y -p "$PDIR/.cuda" -c conda-forge -c nvidia "cuda-toolkit=$1" 2>&1 | tail -3
+    echo "export CUDA_HOME=$PDIR/.cuda" > "$PDIR/.cuda-env"
+    echo -e "  activate for this project:  ${C}source $PDIR/.cuda-env${N}"
+}
+
+# ---------- data quick look / pack ----------
+data() {
+    if [ "$1" = "pack" ]; then  # #6 pack millions of small files into fast shards
+        shift; d="$1"; [ -d "$d" ] || die "usage: larp data pack <dir>   (packs small files into a .tar for fast loading)"
+        out="${d%/}.tar"; n=$(find "$d" -type f | wc -l)
+        say "packing $n files from $d into $(basename "$out") (far faster for ML dataloaders)"
+        tar -cf "$out" -C "$(dirname "$d")" "$(basename "$d")" && say "done: $out  ${D}(load with webdataset / tarfile)${N}"
+        return
+    fi
+    [ -n "$1" ] || die "usage: larp data <file.csv|.parquet|.json>  |  larp data pack <dir>"
+    [ -f "$1" ] || die "file not found: $1"
+    PY - "$1" <<'PY'
+import sys
+f=sys.argv[1]; C="\033[1;36m"; G="\033[1;32m"; D="\033[0;90m"; N="\033[0m"
+try:
+    import pandas as pd
+except Exception:
+    sys.exit("pandas not available")
+if f.endswith(".parquet"): df=pd.read_parquet(f)
+elif f.endswith(".json"):  df=pd.read_json(f)
+else:                      df=pd.read_csv(f)
+print(f"{C}shape{N}   {df.shape[0]} rows x {df.shape[1]} cols")
+print(f"{C}columns{N}")
+for c in df.columns:
+    nn=df[c].isna().sum()
+    print(f"  {c:<22} {str(df[c].dtype):<10} {D}{nn} nulls{N}")
+print(f"\n{C}head{N}"); print(df.head().to_string()[:1500])
+PY
+}
+
+# ---------- save work across reboots ----------
+persist() {
+    if [ -e /dev/disk/by-label/writable ]; then
+        say "persistence is ${G}ON${N}: your projects and models are saved across reboots"
+        return
+    fi
+    echo -e "${C}Save your work across reboots${N}"
+    echo "  LARP runs from the ISO, so projects are lost on reboot unless it has a save disk."
+    echo -e "  Empty disks found:\n"
+    found=""
+    for d in $(lsblk -dnpo NAME,TYPE 2>/dev/null | awk '$2=="disk"{print $1}'); do
+        [ -z "$(lsblk -nro NAME "$d" | sed 1d)" ] || continue
+        [ -z "$(sudo blkid -p "$d" 2>/dev/null)" ] || continue
+        echo -e "    ${G}$d${N}  $(lsblk -dno SIZE,MODEL "$d")"; found="$found $d"
+    done
+    [ -n "$found" ] || { warn "no empty disk. In VMware: VM > Settings > Add > Hard Disk (20GB+), then rerun."; return; }
+    echo; echo -e "  ${Y}The disk you pick will be ERASED and used only for LARP's saved data.${N}"
+    read -rp "  Type the disk to use or press Enter to cancel: " pick
+    [ -n "$pick" ] || { say "cancelled"; return; }
+    echo "$found" | grep -qw -- "$pick" || die "$pick is not one of the empty disks listed"
+    sudo parted -s "$pick" mklabel gpt mkpart writable ext4 1MiB 100% || die "partitioning failed"
+    sleep 1; part=$(lsblk -nrpo NAME "$pick" | sed -n 2p)
+    sudo mkfs.ext4 -q -F -L writable "$part" || die "formatting failed"
+    say "save disk ready. ${G}Reboot now${N} - LARP will keep your projects and settings."
+}
+
+# project status for the top bar
+panel() {
+    gpu=$(command -v nvidia-smi >/dev/null && echo "gpu" || echo "cpu")
+    echo "${PROJ:-no project} | py$(python3 -V 2>&1 | cut -d' ' -f2) | $gpu"
+}
+
+help() {
+    echo -e "${G}larp${N} - AI/ML engineering with less effort\n"
+    echo -e "${C}Projects${N}"
+    echo -e "  larp new <name>          scaffold an ML project (venv, notebooks, git)"
+    echo -e "  larp use <name>          switch project        larp list   show all"
+    echo -e "  larp env add <pkg>       install a package into the project"
+    echo -e "${C}Work${N}"
+    echo -e "  larp lab                 open JupyterLab"
+    echo -e "  larp code                open VS Code (code-server)"
+    echo -e "  larp train [script]      run training with live metrics"
+    echo -e "  larp serve [app]         serve a model as an API (FastAPI)"
+    echo -e "  larp data <file>         quick look at a dataset"
+    echo -e "  larp data pack <dir>     pack many small files into a fast shard"
+    echo -e "${C}AI + models${N}"
+    echo -e "  larp ai setup            one-time: install the local AI copilot"
+    echo -e "  larp ai <question>       ask the copilot (knows your project)"
+    echo -e "  larp models              list/pull/run local LLMs (Ollama)"
+    echo -e "  larp models disk|dedupe  shared weight cache: usage / reclaim space"
+    echo -e "${C}Monitor${N}"
+    echo -e "  larp dashboard           live project + training dashboard"
+    echo -e "  larp gpu                 GPU / CPU / memory status"
+    echo -e "  larp persist             save projects across reboots (one-time)"
+    echo -e "${C}Infra${N}"
+    echo -e "  larp sandbox <cmd>       run an agent/untrusted repo without exposing ~/.ssh etc"
+    echo -e "  larp ship                Dockerfile + Slurm script to run on a cluster"
+    echo -e "  larp cuda <ver>          per-project CUDA toolkit (no global conflicts)"
+    echo -e "  larp gpu setup           install NVIDIA driver + CUDA (on real hardware)"
+    echo -e "  larp                     system + ML stack info"
+}
+
+case "$1" in
+    ""|info)  info ;;
+    new)      shift; new "$@" ;;
+    use)      shift; use "$@" ;;
+    list|ls)  list ;;
+    env)      shift; env_ "$@" ;;
+    lab)      lab ;;
+    code)     code_ ;;
+    train)    shift; train "$@" ;;
+    serve)    shift; serve "$@" ;;
+    models)   shift; models "$@" ;;
+    data)     shift; data "$@" ;;
+    gpu)      shift; gpu "$@" ;;
+    sandbox|run) shift; sandbox "$@" ;;
+    ship)     ship ;;
+    cuda)     shift; cuda "$@" ;;
+    ai)       shift; LARP_PDIR="$PDIR" LARP_PROJ="$PROJ" python3 "$LIB/larp-ai.py" "$@" ;;
+    dashboard|dash) need_proj; say "dashboard: ${C}http://127.0.0.1:7373${N}  (Ctrl+C to stop)"
+              (sleep 1; larp-browser http://127.0.0.1:7373 >/dev/null 2>&1 &)
+              LARP_PDIR="$PDIR" LARP_PROJ="$PROJ" python3 "$LIB/larp-dashboard.py" ;;
+    persist)  persist ;;
+    panel)    panel ;;
+    version)  echo "$PRETTY_NAME" ;;
+    help|-h|--help) help ;;
+    *)        die "unknown command '$1'. See: larp help" ;;
+esac

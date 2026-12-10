@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=LARP
+Description=LARP boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/larp
+ScriptFile=/usr/share/plymouth/themes/larp/larp.script

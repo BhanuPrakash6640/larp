@@ -1,0 +1,58 @@
+# LARP openbox theme - charcoal + green
+border.width: 2
+padding.width: 8
+padding.height: 6
+window.handle.width: 0
+window.client.padding.width: 0
+menu.overlap.x: -2
+
+window.active.border.color: #7c6cff
+window.inactive.border.color: #1e222e
+window.active.title.bg: flat solid
+window.active.title.bg.color: #0f1117
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #0f1117
+window.active.label.bg: parentrelative
+window.inactive.label.bg: parentrelative
+window.active.label.text.color: #7c6cff
+window.inactive.label.text.color: #8a92a6
+window.label.text.justify: center
+window.active.text.justify: center
+
+window.active.button.unpressed.bg: parentrelative
+window.active.button.unpressed.image.color: #8a92a6
+window.active.button.hover.bg: parentrelative
+window.active.button.hover.image.color: #7c6cff
+window.active.button.pressed.image.color: #7c6cff
+window.active.button.disabled.image.color: #2a2f3d
+window.inactive.button.unpressed.bg: parentrelative
+window.inactive.button.unpressed.image.color: #3a4150
+window.inactive.button.hover.image.color: #8a92a6
+window.active.button.close.hover.image.color: #ff6b6b
+
+menu.border.color: #343a4d
+menu.border.width: 1
+menu.title.bg: flat solid
+menu.title.bg.color: #0f1117
+menu.title.text.color: #7c6cff
+menu.title.text.justify: center
+menu.items.bg: flat solid
+menu.items.bg.color: #14171f
+menu.items.text.color: #e4e7ec
+menu.items.disabled.text.color: #4a5160
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #1e222e
+menu.items.active.text.color: #7c6cff
+menu.separator.color: #2a2f3d
+menu.separator.padding.width: 6
+menu.separator.padding.height: 4
+
+osd.border.width: 1
+osd.border.color: #343a4d
+osd.bg: flat solid
+osd.bg.color: #0f1117
+osd.label.text.color: #7c6cff
+osd.hilight.bg: flat solid
+osd.hilight.bg.color: #7c6cff
+osd.unhilight.bg: flat solid
+osd.unhilight.bg.color: #1e222e

@@ -1,0 +1,6 @@
+# Load the normal shell setup
+[ -f ~/.profile ] && . ~/.profile
+# LARP rule: on the main screen, go straight to the desktop
+if [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+    exec startx >/tmp/larp-desktop.log 2>&1
+fi

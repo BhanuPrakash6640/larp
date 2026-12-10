@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opens Chrome (no keyring prompt in the live session)
+exec google-chrome-stable --password-store=basic --no-first-run --no-default-browser-check "$@"
