@@ -7,7 +7,9 @@
 A Linux-based operating system for AI/ML engineers and researchers — where your
 whole stack just works, with less effort.
 
-![LARP live training dashboard](docs/img/dashboard.png)
+![LARP — larp new, larp train with live metrics, larp dashboard](docs/img/larp-demo.gif)
+
+<sub>`larp new` → `larp train` (live metrics) → `larp dashboard` — the full loop, no setup.</sub>
 
 </div>
 
